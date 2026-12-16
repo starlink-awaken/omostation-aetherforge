@@ -23,9 +23,9 @@ aetherforge demo
 
 ## Documentation
 
-- [README](README.md) — Quick start
+- [README](../README.md)) — Quick start
 - [API.md](API.md) — Python API reference
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture
+- [ARCHITECTURE.md](../ARCHITECTURE.md)) — System architecture
 - [COMPARISON.md](COMPARISON.md) — Comparison with LiteLLM/CrewAI/Ray
 - [OMO.md](OMO.md) — Development ledger & roadmap
 

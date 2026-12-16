@@ -9,7 +9,7 @@ status: active
 
 # AetherForge Architecture
 
-> Architecture overview for **AetherForge**. For the full workspace architecture, see [`../../../ARCHITECTURE.md`](../../../ARCHITECTURE.md).
+> Architecture overview for **AetherForge**. For the full workspace architecture, see [`../../../ARCHITECTURE.md`](https://github.com/starlink-awaken/omostation/blob/main/../ARCHITECTURE.md).
 
 ## Responsibilities
 
