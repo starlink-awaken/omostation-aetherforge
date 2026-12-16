@@ -98,3 +98,6 @@ quote-style = "double"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aetherforge"]
+
+[project.urls]
+Repository = "https://github.com/starlink-awaken/omostation-aetherforge"
