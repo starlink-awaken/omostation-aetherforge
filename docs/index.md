@@ -46,6 +46,7 @@ GroupChat、拍卖市场、图工作流，零门槛多 Agent 编排。
 
 ## 下一步
 
+- [GUIDE.md](GUIDE.md) — 引导与使用手册（安装 / 快速开始 / 示例）
 - [快速开始](quickstart.md) — 5 分钟上手
 - [API 参考](api.md) — 完整 API 文档
 - [架构](architecture.md) — 系统设计
