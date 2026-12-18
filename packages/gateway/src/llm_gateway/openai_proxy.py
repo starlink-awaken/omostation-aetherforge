@@ -1585,6 +1585,8 @@ async def auth_middleware(request: web.Request, handler):
     got = request.headers.get("Authorization", "")
     if got.startswith("Bearer "):
         got = got[7:]
+    if not got:
+        got = request.headers.get("x-api-key", "")
     if not got and path.startswith("/v1beta/"):
         got = request.headers.get("x-goog-api-key", "")
         if not got:
@@ -1625,6 +1627,7 @@ def create_app(api_key: str | None = None) -> web.Application:
     app.router.add_post("/v1/chat/completions", handle_chat_completions)
     app.router.add_post("/v1/responses", handle_responses)
     app.router.add_post("/v1/messages", handle_messages)
+    app.router.add_post("/messages", handle_messages)
     app.router.add_get("/v1/models", handle_list_models)
     app.router.add_post("/v1/embeddings", handle_embeddings)
     # 图像生成 / 语音合成 / 语音识别 → 本地多媒体后端(Unsloth Studio), 别名与文本路由共用一张表
