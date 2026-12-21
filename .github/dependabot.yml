@@ -1,0 +1,28 @@
+# Dependabot 自动保持依赖与 Actions 版本新鲜，避免 Node 运行时弃用等隐性债务累积。
+version: 2
+updates:
+  # GitHub Actions：消除弃用运行时（如 Node 20）需要持续跟进大版本。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci(deps)"
+
+  # uv 托管的 Python 依赖（pyproject.toml + uv.lock）。
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      python:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps)"
