@@ -18,104 +18,36 @@
 # 与去作者前缀的裸名。改动后 `aictl check` 全绿。
 
 aliases:
-  # ── 一等公民 · Claude 分档 (gw-claude / omlx launch 注入用) ──
-  # 2026-12-19 池面: 35B MoE 档 = qwen4-35b-a3b-splash(本地+单位 Studio, 30.4GB);
-  # 27B dense 档 = qwen3.8-27b-mtplx-optimized-speed(单位 Studio, MTP 优化速度版)。
-  opus: qwen3.8-27b-mtplx-optimized-speed
+  # ── 一等公民 · Claude 分档 ──
+  # 2026-12-21 算力中枢收编(实测口径): 35B MoE 档 = um02/um01/MBP 三机 splash 常驻;
+  # 27B dense 档 = um02/um01 splash 8002。按需加载模型(qwen3.8-27b-mtplx 等)实测 16s+,
+  # 一律不再作为别名目标。
+  opus: qwen3.8-27b-splash
   sonnet: qwen4-35b-a3b-splash
   haiku: qwen4-35b-a3b-splash
 
-  # ── 调用方高频直呼的 omlx 目录名 → 实测可用档 ──
-  reasoning: qwen3.8-27b-mtplx-optimized-speed
+  # ── 调用方高频直呼的目录名 → 实测常驻档 ──
+  reasoning: qwen3.8-27b-splash
   coding: qwen4-35b-a3b-splash
   mid-local: qwen4-35b-a3b-splash
 
-  # ── 长上下文 / 备选档 ──
-  sonnet-alt: ornith-1.5-35b-a3b-mlx
-  long-context: qwopus3.8-27b-flash-1m
-  mythos-next: qwythos-9b-claude-mythos-5-1m-mlx-oq8-mtp
+  # ── 长上下文(本机 1M) / 集群兜底 ──
+  long-context: qwen4-35b-a3b-splash-local
+  cluster: cluster-default
 
-  # ── 视觉档 ──
-  vision: qwen4-35b-a3b-splash
-  vision-think: minicpm-v-4.6
-  glm-4.6v: minicpm-v-4.6
-  vision-lite: gemma-4-e2b-it-mlx
-  vision-v2: minicpm-v-4.6
-  vision-pro: minicpm-v-4.6
-  vision-mid: qwen4-35b-a3b-splash
-  minicpm: minicpm-v-4.6
-  ocr: minicpm-v-4.6
-  ocr-glm: minicpm-v-4.6
+  # ── 视觉档(本机 splash 看图 / 集群转 CUDA) ──
+  vision: qwen4-35b-a3b-splash-local
+  vision-cluster: cluster-default
 
-  # ── 多媒体档 (虚拟目标, 由 phosphene_adapter 直接处理) ──
-  image: phosphene-flux2-klein
-  video: phosphene-ltx
-  video-ltx: phosphene-ltx
-  video-h3: phosphene-h3
-  video-dialogue: phosphene-h3
-
-  # ── 本机 omlx 后端 ──
-  coder: qwen4-35b-a3b-splash
-  coder-fast: qwen4-35b-a3b-splash
-  reasoning-lite: qwen4-35b-a3b-splash
-  coder-next: qwen3-coder-next
-  coder-moe: qwen4-35b-a3b-splash
-  qwen3-coder: qwen4-35b-a3b-splash
-  reasoner: qwen3.8-27b-mtplx-optimized-speed
-  reasoner-lite: qwen4-35b-a3b-splash
-  glm-4.7: glm-4.7-flash-mlx
-  glm-flash: glm-4.7-flash-mlx
-  mini-chat: gemma-4-e2b-it-mlx
-  mythos-1m: mythos-fast
+  # ── 嵌入 ──
+  embedding: bge-m3-embedding
+  embed: bge-m3-embedding
+  embed-local: nomic-embed-text-v1.5
 
   # ── 高频意图 ──
-  triage: qwen4-35b-a3b-splash
-  mini-9b: mythos-fast
   fast: qwen4-35b-a3b-splash
-  mid: qwen3.8-27b-mtplx-optimized-speed
-  general: qwen3.8-27b-mtplx-optimized-speed
-  qwen38-27b: qwen3.8-27b-mtplx-optimized-speed
-  qwen38-ollama: qwen3.8-27b-mtplx-optimized-speed
-  splash-27b: qwen3.8-27b-mtplx-optimized-speed
-  fast-think: qwen4-35b-a3b-splash
-  fast-oss: qwen4-35b-a3b-splash
-  coder-splash: qwen4-35b-a3b-splash
-  splash: qwen4-35b-a3b-splash
-
-# 已知未覆盖 —— 如实记录, 不要假装齐了
-unsupported:
-  - name: "deepseek-v4-flash · deepseek-v4-pro"
-    reason: >-
-      2026-09-25 实测 DeepSeek-V4 MTP MLX 权重在 oMLX 与 LM Studio 均无法推理。
-      删除别名如实失败, 等运行时支持 deepseek_v4_mtp 再恢复。
-  - name: "groot · groot-19b (grootteam_groot-19b-a3b-261023)"
-    reason: >-
-      2026-12-19 实测该 id 在任何在线后端清单中都不存在(原在已搬走的家庭 Studio)。
-      删除别名; 若模型回到池中再恢复。
-  - name: "tts · tts-zh · tts-en · asr · whisper"
-    reason: >-
-      门面 /v1/audio/* 由 media_proxy 透传到 oMLX App(:8000); oMLX 当前只发现 3 个
-      chat/vlm 模型, 无 Qwen3-TTS / Kokoro / Whisper 权重(2026-12-17 已迁往模型仓库),
-      `/v1/audio/voices?model=...` 实测全部 not_found。LM Studio 池虽有等价 audio 模型
-      (qwen3-tts-12hz-1.7b-customvoice / kokoro-82m / whisper-large-v3-turbo), 但门面
-      audio 路由不认 LM Studio id。待 oMLX audio 权重回池或门面支持 LM Studio audio 后恢复。
-  - name: "embed · embed-bge (embedding / embed-bge-m3)"
-    reason: >-
-      embedding 链路只查 oMLX(+ omlxc 兜底), 不认 LM Studio 的模型 ID。oMLX app-models
-      当前只有 mythos-fast / qwen-3.6-35b 两个投影, 无 embedding 模型; 原 Qwen3-Embedding-8B
-      与 bge-m3 权重 2026-12-17 已迁往模型仓库。待 oMLX embedding 权重回池后恢复。
-  - name: "rerank · rerank-fast (baai-bge-reranker-v2-m3-mlx-fp16)"
-    reason: >-
-      重排经门面 /v1/rerank → oMLX(:8000) 原生接口, 别名虽已更新为池内真实 id
-      (baai-bge-reranker-v2-m3-mlx), 但 oMLX app-models 无该重排模型投影, 实测不可用。
-      待 oMLX 恢复重排投影后恢复。
-  - name: "decide · decide-fast · decide-calibrated (laya-multilingual / jev-v2)"
-    reason: >-
-      /v1/decisions 走本地决策服务(:8890, Laya / Jev-style)。该 launchd 服务当前
-      未运行(aictl status: loaded=False), 且其模型 laya-multilingual / jev-v2 均不在
-      任何在线后端清单。oMLX 虽有 chaoliangUNSW--Jev-Style-Qwen3.5-2B-Decision-v2-MLX-bf16,
-      但 /v1/decisions 不接受 chat 模型。待决策服务恢复后重建别名。
-  - name: "macmini/* · y7000p/* · lms/* 通配符"
-    reason: >-
-      LiteLLM 用通配符做"直接按机器寻址"。多机已合成同一池, 按机器寻址不再是常态需求;
-      确需指定机器时用 `lms link set-preferred-device`, 而不是在别名里编码地址。
+  mid: qwen3.8-27b-splash
+  general: qwen3.8-27b-splash
+  mini-chat: gpt-oss-20b
+  ocr: cluster-default
+  triage: qwen4-35b-a3b-splash
