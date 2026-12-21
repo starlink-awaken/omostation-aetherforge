@@ -40,7 +40,6 @@ def test_shipped_yaml_loads_and_covers_litellm_names():
     for name in (
         "coder",
         "reasoner",
-        "embed",
         "triage",
         "mini-9b",
         "fast",
@@ -48,12 +47,12 @@ def test_shipped_yaml_loads_and_covers_litellm_names():
         "general",
         "vision-mid",
         "ocr",
-        "rerank",
         "vision-lite",
         "qwen38-27b",
     ):
         assert name in table, f"缺别名: {name}"
-    assert table["qwen38-27b"] == "qwen3.8-27b-splash"
+    # embed/rerank 于 2026-12-19 因 oMLX 无对应投影被删除并登记 unsupported。
+    assert table["qwen38-27b"] == "qwen3.8-27b-mtplx-optimized-speed"
 
 
 def test_unservable_aliases_are_not_shipped():
@@ -72,23 +71,23 @@ def test_ollama_names_route_through_logical_model_chain():
 
 
 def test_common_intents_route_to_measured_tiers():
-    """高频意图落到 2026-09-25 实测档: Splash(LM Studio) 为主力, oMLX 保留可点名/兜底。"""
+    """高频意图落到 2026-12-19 校准后的在线池: qwen4 35B MoE 主力 + qwen3.8 27B dense 备选。"""
     table = aliases.load_aliases()
-    assert table["opus"] == "swift-1.5-qwen3.8-27b-splash"  # 2026-10-06 A/B 同分更快
-    assert table["sonnet"] == table["haiku"] == table["coder"] == "qwen3.6-35b-a3b-splash"
-    assert table["triage"] == table["fast"] == "qwen3.6-35b-a3b-splash"
+    assert table["opus"] == "qwen3.8-27b-mtplx-optimized-speed"  # 27B dense 档
+    assert table["sonnet"] == table["haiku"] == table["coder"] == "qwen4-35b-a3b-splash"
+    assert table["triage"] == table["fast"] == "qwen4-35b-a3b-splash"
     assert table["mini-9b"] == "mythos-fast"
-    assert table["mid"] == table["general"] == "swift-1.5-qwen3.8-27b-splash"
-    assert table["coder-next"] == "qwen/qwen3-coder-next"  # LM Studio JIT, 不与 oMLX 常驻集争抢
-    assert table["vision"] == table["vision-mid"] == "qwen3.6-35b-a3b-splash"
+    assert table["mid"] == table["general"] == "qwen3.8-27b-mtplx-optimized-speed"
+    assert table["coder-next"] == "qwen3-coder-next"  # LM Studio JIT, 去作者前缀裸名
+    assert table["vision"] == table["vision-mid"] == "qwen4-35b-a3b-splash"
 
 
 def test_directly_named_omlx_keys_are_shadowed_to_working_tiers():
     """调用方直呼 reasoning/coding/mid-local(工作区百余处): oMLX 对应物推理报错/无投影/极慢,
     别名层必须接住, 否则网关 fallback_chain 里的同名项也跟着失效。"""
     table = aliases.load_aliases()
-    assert table["reasoning"] == "swift-1.5-qwen3.8-27b-splash"
-    assert table["coding"] == table["mid-local"] == "qwen3.6-35b-a3b-splash"
+    assert table["reasoning"] == "qwen3.8-27b-mtplx-optimized-speed"
+    assert table["coding"] == table["mid-local"] == "qwen4-35b-a3b-splash"
 
 
 # ── 2. 坏配置只能降级, 不能让网关起不来 ──────────────────
@@ -157,7 +156,7 @@ def test_gateway_config_loads_alias_table():
 
     cfg = GatewayConfig()
     assert cfg.aliases, "GatewayConfig 未加载别名表"
-    assert cfg.aliases.get("coder") == "qwen3.6-35b-a3b-splash"
+    assert cfg.aliases.get("coder") == "qwen4-35b-a3b-splash"
 
 
 if __name__ == "__main__":
@@ -198,17 +197,21 @@ def test_non_self_endpoints_not_flagged():
 
 
 def test_media_aliases_point_at_served_backends():
-    """语音别名落 oMLX 实测可用的音频模型; 中文 TTS 不能指 Kokoro(缺 misaki[zh])。"""
+    """语音/转写后端 oMLX 无音频权重(2026-12-19), 别名已删并登记 unsupported;
+    宁可让未知名走 fallback, 也不伪装成已支持。图像/视频仍由 phosphene 处理。"""
     table = aliases.load_aliases()
-    assert table["tts"] == table["tts-zh"] == "tts-qwen3"
-    assert table["tts-en"] == "tts-kokoro"
-    assert table["asr"] == table["whisper"] == "asr-whisper"
+    for name in ("tts", "tts-zh", "tts-en", "asr", "whisper"):
+        assert name not in table, f"已删的音频别名不应再出现: {name}"
+    # 虚拟目标仍由 media_proxy / phosphene_adapter 直接处理
+    assert table["image"] == "phosphene-flux2-klein"
+    assert table["video"] == "phosphene-ltx"
 
 
 def test_decision_aliases():
+    """/v1/decisions 服务(:8890)未运行、模型不在在线池, 别名已删并登记 unsupported。"""
     table = aliases.load_aliases()
-    assert table["decide"] == table["decide-fast"] == "laya-multilingual"
-    assert table["decide-calibrated"] == "jev-v2"
+    for name in ("decide", "decide-fast", "decide-calibrated"):
+        assert name not in table, f"已删的决策别名不应再出现: {name}"
 
 
 def test_video_aliases_route_by_engine():

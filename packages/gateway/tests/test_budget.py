@@ -37,8 +37,9 @@ class TestEstimateCost:
         恒对不上 —— deepseek 等真实计费 provider 的 estimate_cost 一直恒 0,
         budgets 表月限配置形同虚设(2026-08-23 实测发现)。"""
         cost = estimate_cost("ENG-DEEPSEEK-CLOUD/deepseek-v4-flash", input_tokens=1000, output_tokens=500)
-        # V4 Flash: cost_per_1k_input=0.00014, cost_per_1k_output=0.00028
-        assert cost == pytest.approx(1000 / 1000 * 0.00014 + 500 / 1000 * 0.00028)
+        # V4 Flash M1 SSOT 定价(2026-12-19 同步 brew+cc-switch): in=0.00015, out=0.0006
+        # 真源为 ecos MODEL-BREW-DEEPSEEK.yaml, 优先于 pricing.py 内置兜底(0.00014/0.00028)
+        assert cost == pytest.approx(1000 / 1000 * 0.00015 + 500 / 1000 * 0.0006)
 
     def test_estimate_cost_keeps_legacy_deepseek_alias_budgeted(self):
         cost = estimate_cost("ENG-DEEPSEEK-CLOUD/deepseek-chat", input_tokens=1000, output_tokens=500)
@@ -53,7 +54,8 @@ class TestEstimateCost:
                 local_budget_limit=0.00027,
             )
 
-        assert caught.value.spent == pytest.approx(0.00028)
+        # M1 SSOT 定价 in=0.00015/out=0.0006 → 0.00045 > local_budget_limit 0.00027
+        assert caught.value.spent == pytest.approx(0.00045)
         assert caught.value.cap == pytest.approx(0.00027)
 
     def test_estimate_cost_free_tier_engine_stays_zero(self):
