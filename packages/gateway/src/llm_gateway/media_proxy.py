@@ -30,6 +30,10 @@ from aiohttp import web
 
 _log = logging.getLogger(__name__)
 
+# aiohttp 建议用 RequestKey 而非裸字符串作 web.Request 的 key (消除 NotAppKeyWarning)。
+# 记账用调用方请求的别名, 与 chat 的 /stats 口径一致。
+_LOGICAL_MODEL_KEY: web.RequestKey[str] = web.RequestKey("logical_model")
+
 
 @dataclass(frozen=True)
 class _Backend:
@@ -105,7 +109,7 @@ def _error(message: str, status: int, code: str) -> web.Response:
 
 def _resolve(request: web.Request, model: object) -> object:
     if isinstance(model, str) and model:
-        request["logical_model"] = model  # 记账用调用方请求的别名(与 chat 的 /stats 口径一致)
+        request[_LOGICAL_MODEL_KEY] = model
     resolve = request.app.get(RESOLVE_ALIAS)
     return resolve(model) if isinstance(model, str) and model and resolve is not None else model
 
@@ -155,7 +159,7 @@ def _record_usage(request: web.Request, status: int, t0: float) -> None:
         from .gateway import get_gateway
 
         metrics = get_gateway()._metrics
-        model = str(request.get("logical_model") or request.path.rsplit("/", 1)[-1])
+        model = str(request.get(_LOGICAL_MODEL_KEY) or request.path.rsplit("/", 1)[-1])
         if status < 400:
             metrics.record_generation(model=model, latency_ms=(_time.time() - t0) * 1000)
         else:
