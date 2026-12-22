@@ -967,7 +967,9 @@ class ModelGateway:
                                    finish_reason="error", error_code=OmlxcErrorCode.INVALID)
 
         engine = model_id.partition("/")[0]
-        is_local = engine.startswith(("ENG-OMLX-", "ENG-LMSTUDIO-", "ENG-OLLAMA-"))
+        # ENG-SPLASH-* 是算力中枢的本地常驻引擎(tailnet/本机), 2026-12-21 收编;
+        # 此前不在本地前缀元组里, 默认 local 路由模式把全部 fleet 模型拒成 1ms 502。
+        is_local = engine.startswith(("ENG-OMLX-", "ENG-LMSTUDIO-", "ENG-OLLAMA-", "ENG-SPLASH-"))
         sensitive = bool((request.content_title or request.content_url) and
                          _is_sensitive(request.content_title, request.content_url))
         if (sensitive and not is_local) or (request.routing_mode == "local" and not is_local) or (
@@ -2511,7 +2513,7 @@ class ModelGateway:
         else:
             model_id = self._resolve_model_id(resolved)
             engine = (model_id or resolved).partition("/")[0]
-            is_local = engine.startswith(("ENG-OMLX-", "ENG-LMSTUDIO-", "ENG-OLLAMA-"))
+            is_local = engine.startswith(("ENG-OMLX-", "ENG-LMSTUDIO-", "ENG-OLLAMA-", "ENG-SPLASH-"))
         return is_local if mode == "local" else not is_local
 
     def _resolve_model_id(

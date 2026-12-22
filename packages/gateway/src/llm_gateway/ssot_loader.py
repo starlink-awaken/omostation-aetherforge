@@ -44,9 +44,18 @@ def _load_model_defs(m1_model_dir: str) -> dict[str, list[dict]]:
                 continue
             models = data.get("models", [])
             engine_ref = data.get("engine_ref", "")
-            if not engine_ref or not models:
+            if not models:
                 continue
-            engine_models.setdefault(engine_ref, []).extend(models)
+            # 每个模型可自带 engine_ref(算力中枢 fleet 即如此): 块级覆盖文件级;
+            # 两者都缺的模型按文件级兜底, 文件级也缺则整文件跳过(保持旧行为)。
+            file_ref = engine_ref
+            for m in models:
+                if not isinstance(m, dict):
+                    continue
+                ref = str(m.get("engine_ref") or file_ref or "")
+                if not ref:
+                    continue
+                engine_models.setdefault(ref, []).append(m)
         except Exception as e:
             _log.warning("Failed to load model defs from %s: %s", filepath, e)
     return engine_models
@@ -226,6 +235,13 @@ class SSOTProviderAdapter(BaseLLMProvider):
 
     def _build_request(self, model: str, messages: list[dict[str, Any]], options: ChatOptions | None) -> LLMRequest:
         real_model = model.split("/", 1)[-1] if "/" in model else model
+        # M1 fleet models carry logical ids; physical endpoints know their own names.
+        # physical_id in the model def is the bridge. Missing bridge = 404 at the
+        # backend and a silent fallback to an unrelated model.
+        for m in self._model_defs:
+            if str(m.get("model_id")) == real_model and m.get("physical_id"):
+                real_model = str(m["physical_id"])
+                break
 
         context = list(messages)
         prompt = ""
