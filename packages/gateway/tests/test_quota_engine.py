@@ -116,3 +116,49 @@ refresh_interval: 100
         assert "test_provider" in qe._magpie_providers
         assert qe._quota_model_map["test_provider"] == "test_model_type"
         assert "test_provider" not in qe._check_commands
+
+
+class TestMagpieAvailabilityBoundary:
+    def test_missing_magpie_entry_without_local_key_is_unavailable(self, monkeypatch):
+        from llm_gateway import quota_engine
+
+        qe = quota_engine.QuotaEngine()
+        monkeypatch.setattr(qe._creds, "list_keys", lambda provider: [])
+        monkeypatch.setattr(
+            quota_engine,
+            "fetch_magpie_quota",
+            lambda provider, timeout=5.0: {
+                "status": "unavailable",
+                "source": "magpie",
+                "reason": "provider not present in Magpie",
+            },
+        )
+
+        qe._query_one("anthropic", 1.0, [{"provider": "codex"}])
+        result = qe.get_quota("anthropic")
+
+        assert result.available is False
+        assert result.status == "no_credentials"
+        assert result.quota_source == ""
+
+    def test_missing_magpie_entry_keeps_local_key_fallback(self, monkeypatch):
+        from llm_gateway import quota_engine
+
+        qe = quota_engine.QuotaEngine()
+        monkeypatch.setattr(qe._creds, "list_keys", lambda provider: ["local-key"])
+        monkeypatch.setattr(
+            quota_engine,
+            "fetch_magpie_quota",
+            lambda provider, timeout=5.0: {
+                "status": "unavailable",
+                "source": "magpie",
+                "reason": "provider not present in Magpie",
+            },
+        )
+
+        qe._query_one("deepseek", 1.0, [{"provider": "codex"}])
+        result = qe.get_quota("deepseek")
+
+        assert result.available is True
+        assert result.status == "available"
+        assert result.quota_source == "local"
