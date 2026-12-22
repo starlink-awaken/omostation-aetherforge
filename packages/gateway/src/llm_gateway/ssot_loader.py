@@ -93,7 +93,8 @@ def _get_credentials_for(provider_name: str) -> dict | None:
             return None
 
         # 2026-08-23 修复两处: (1) 原来取的是 note 字段(复制粘贴错误), base_url
-        # 实际拿到 "from cc-switch: xxx" 这种字符串, YAML 里没写 base_url 的引擎
+        # Historical credential notes may contain provider-origin text. YAML
+        # entries without a base_url must not inherit that note as an endpoint.
         # 会静默拿到一个非法 URL; (2) list_keys 用的是未解析别名的原始名, 别名
         # 命中 key 时这里反而取不到行。两处都改成与 _find_key 相同的解析顺序。
         base_url = ""
@@ -123,10 +124,10 @@ _PROVIDER_ALIASES: dict[str, str] = {
     "longcat": "longcat",
     "kimi": "kimi_for_coding",
     # 2026-08-23: ENG-OPENCODE-GO 引擎名解析出的 token 是 "opencode",
-    # credentials.db 里的 provider 名是 "opencode-go"(cc-switch 同步写入)
+        # Historical credentials use the provider name "opencode-go".
     "opencode": "opencode-go",
     # 2026-08-23: ENG-VOLCANO-CLOUD 引擎 token 是 "volcano",
-    # credentials.db 里的 provider 名是中文 "火山agentplan"(cc-switch 同步写入)
+    # Historical credentials use the provider name "火山agentplan".
     "volcano": "火山agentplan",
 }
 

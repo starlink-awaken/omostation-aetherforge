@@ -70,6 +70,7 @@ uv run ruff check "packages/" "src/"
 - [故障排查](docs/TROUBLESHOOTING.md)
 - [API / 使用参考](docs/API.md)
 - [架构概览](docs/ARCHITECTURE.md)
+- [配额与模型来源（Magpie）](docs/MAGPIE-MIGRATION.md)
 
 
 ---

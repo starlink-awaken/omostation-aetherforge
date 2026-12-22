@@ -21,10 +21,20 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Mapping
 from typing import Any
+from urllib.parse import urlparse
 
 from ..provider import LLMProvider, LLMRequest, LLMResponse, LLMStreamEvent
 
 _log = logging.getLogger(__name__)
+
+
+def _is_local_gateway(base_url: str) -> bool:
+    """Return whether the endpoint is a loopback gateway that owns auth."""
+    try:
+        hostname = urlparse(base_url).hostname
+    except ValueError:
+        return False
+    return hostname in {"127.0.0.1", "localhost", "::1"}
 
 
 
@@ -106,12 +116,18 @@ class AnthropicCompatProvider(LLMProvider):
         return [self._default_model]
 
     def is_available(self) -> bool:
-        return bool(self._api_key) and bool(self._base_url)
+        # Magpie is a local, OpenAI/Anthropic-compatible gateway and performs
+        # provider authentication itself.  Do not require a second key for a
+        # loopback endpoint.  Remote Anthropic-compatible services still need
+        # their explicit API key.
+        return bool(self._base_url) and (bool(self._api_key) or _is_local_gateway(self._base_url))
 
     def _auth_headers(self) -> dict[str, str]:
         # 双头发送: 标准 Anthropic 风格 x-api-key + Bearer。longcat/火山方舟
         # 实测只认 Bearer(x-api-key 401), 官方及多数兼容网关两者皆收 ——
         # 多发一个头对任何一家都无害, 少发则直接 401。
+        if not self._api_key:
+            return {}
         return {
             "x-api-key": self._api_key,
             "Authorization": f"Bearer {self._api_key}",

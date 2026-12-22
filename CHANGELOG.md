@@ -21,7 +21,8 @@ last_updated: 2026-09-03
   保留 tool-call 数据。
 
 ### 变更
-- 无
+- 将 ccSwitch 与 CodexBar 的运行时配额、模型和价格来源统一替换为本机 Magpie 网关。
+- 将 CI 测试矩阵收敛到项目声明的 Python 3.13 运行时。
 
 ### 修复
 - 修复 OpenCode 等编码代理在 active 本地链路中工具定义被静默丢弃的问题。

@@ -9,7 +9,7 @@ last-reviewed: 2026-09-18
 
 ## Installation / Setup
 
-- **Missing dependencies**: run the install command from [`../README.md`](../README.md) (`uv sync`, `bun install`, or `docker compose pull`).
+- **Missing dependencies**: run the install command from the [repository README](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/README.md) (`uv sync`, `bun install`, or `docker compose pull`).
 - **Wrong Python/Node version**: check `pyproject.toml` / `package.json` requirements.
 
 ## Tests
@@ -24,6 +24,6 @@ last-reviewed: 2026-09-18
 
 ## Getting Help
 
-- Developer rules: [`../AGENTS.md`](../AGENTS.md)
-- AI session context: [`../CLAUDE.md`](../CLAUDE.md)
+- Developer rules: [AGENTS.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/AGENTS.md)
+- AI session context: [CLAUDE.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CLAUDE.md)
 - Workspace architecture: [`https://github.com/starlink-awaken/omostation/blob/main/ARCHITECTURE.md`](https://github.com/starlink-awaken/omostation/blob/main/ARCHITECTURE.md)

@@ -70,13 +70,10 @@ def cmd_quota(provider: str = "") -> int:
         src = q.get("source", "local")
         if q.get("status") == "unlimited":
             print(f"{provider}: unlimited (no budget set)")
-        elif src == "codexbar":
-            desc = q.get("reset_description", "")
+        elif src == "magpie":
             print(f"{provider}:")
-            print("  Source:   codexbar (实时配额)")
-            print(f"  Used:     {q.get('used', 0)}%")
-            if desc:
-                print(f"  Detail:   {desc}")
+            print("  Source:   magpie (本机网关实时配额)")
+            print(f"  Used:     {q.get('usage_pct', 0) or 0}%")
         else:
             print(f"{provider}:")
             print(f"  Budget:   ${q.get('monthly_limit', 0):.2f}/month")
@@ -94,8 +91,8 @@ def cmd_quota(provider: str = "") -> int:
             up = q.get("usage_pct", q.get("used", 0))
             bar = "█" * int(up / 5) + "░" * (20 - int(up / 5))
             src = q.get("source", "local")
-            if src == "codexbar":
-                print(f"  {p:12s} {bar} {up:5.1f}%  (codexbar)")
+            if src == "magpie":
+                print(f"  {p:12s} {bar} {up:5.1f}%  (magpie)")
             else:
                 print(f"  {p:12s} {bar} {up:5.1f}%  ${q.get('spend', 0):.2f}/${q.get('monthly_limit', 0):.2f}")
     return 0

@@ -12,6 +12,10 @@ import logging
 import os
 from pathlib import Path
 
+# Initialize PyYAML before the lazy OMO ingress import. This keeps the C loader
+# stable when one long-lived process switches between isolated OMO workspaces.
+import yaml
+
 from .pricing import PricingRegistry
 from .quota_engine import QuotaEngine
 
@@ -86,8 +90,45 @@ def _register_budget_debt(task_id: str, model_id: str, budget_usd: float, estima
     if str(omo_src) not in sys.path:
         sys.path.insert(0, str(omo_src))
 
+    # A long-lived gateway process can service more than one isolated
+    # workspace during tests or recovery.  Reusing an ``omo`` package loaded
+    # from the previous workspace silently writes through the wrong broker
+    # implementation.  Drop only that stale package namespace before the
+    # import when its origin does not belong to the requested source tree.
+    current_omo_root = omo_src.resolve()
+    stale_omo_namespace = False
+    for module_name, module in list(sys.modules.items()):
+        if module_name != "omo" and not module_name.startswith("omo."):
+            continue
+        loaded_file = getattr(module, "__file__", None)
+        if not loaded_file:
+            continue
+        try:
+            if not Path(loaded_file).resolve().is_relative_to(current_omo_root):
+                stale_omo_namespace = True
+                break
+        except (OSError, ValueError):
+            stale_omo_namespace = True
+            break
+    if stale_omo_namespace:
+        for module_name in list(sys.modules):
+            if module_name == "omo" or module_name.startswith("omo."):
+                sys.modules.pop(module_name, None)
+
     try:
-        from omo.omo_ingress import upsert_debt_item  # type: ignore[reportMissingImports]
+        # Pin OMO YAML parsing to the pure-Python safe loader for long-lived
+        # gateway processes. The C loader can retain cross-workspace state
+        # after an executor test or isolated broker switch.
+        from omo import omo_shared  # type: ignore[reportMissingImports]
+        omo_shared._SAFE_LOADER = yaml.SafeLoader
+
+        # Import the concrete debt domain directly. The compatibility facade
+        # eagerly resolves many re-exports and can remain partially initialized
+        # when a prior gateway call imported OMO through a temporary workspace.
+        # Resolve the broker helpers once before the first upsert so the lazy
+        # facade completes its rebind phase before the debt domain uses them.
+        import omo.omo_ingress  # type: ignore[reportMissingImports]  # noqa: F401
+        from omo.omo_ingress_debt import upsert_debt_item  # type: ignore[reportMissingImports]
     except Exception as exc:
         _log.debug("failed_to_import_omo_ingress: %s", exc)
         return ""

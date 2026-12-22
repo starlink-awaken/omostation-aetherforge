@@ -2,8 +2,7 @@
 """m1-sync — M1 SSOT model definition synchronizer.
 
 Reads from:
-- brew models CLI (models list --json <provider>)
-- cc-switch DB (pricing, model IDs)
+- Magpie local model catalog (model metadata and pricing)
 
 Writes to:
 - M1 model/*.yaml (merged model definitions)
@@ -12,9 +11,6 @@ Usage:
     m1-sync [--dry-run] [--providers anthropic,openai,deepseek]
 """
 
-import json
-import sqlite3
-import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,12 +20,16 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 # ── Paths ──────────────────────────────────────────────────────────────────
+from llm_gateway.magpie_client import gateway_models
+
 from aetherforge._paths import M1_MODEL_DIR
 
-CC_SWITCH_DB = Path.home() / ".cc-switch" / "cc-switch.db"
-
 # ── Provider map ───────────────────────────────────────────────────────────
-# brew provider id → cc-switch provider identity → M1 compute_engine ref
+# Magpie provider id → M1 compute_engine ref
+#
+# The historical ENG-CC-SWITCH engine reference is retained for SSOT
+# Historical engine identifiers remain for SSOT compatibility. Runtime catalog
+# and pricing data now come from Magpie.
 PROVIDERS = {
     "anthropic": {"engine": "ENG-ANTHROPIC-CLOUD"},
     "openai":    {"engine": "ENG-OPENROUTER-CLOUD"},
@@ -40,51 +40,126 @@ PROVIDERS = {
     "minimax":   {"engine": "ENG-CC-SWITCH"},
 }
 
+MAGPIE_PROVIDER_ALIASES = {
+    "anthropic": {"anthropic", "claude"},
+    "openai": {"openai", "codex"},
+    "deepseek": {"deepseek"},
+    "google": {"google", "gemini"},
+    "zhipuai": {"zhipu", "zhipuai", "glm"},
+    "kimi-for-coding": {"kimi", "moonshot", "kimi-for-coding"},
+    "minimax": {"minimax"},
+}
+
+
+def fetch_magpie_models(provider: str) -> list[dict]:
+    """Return provider-owned Magpie models in the synchronizer shape.
+
+    Generic router models owned by ``aetherforge`` are deliberately excluded.
+    Magpie is the only catalog source for this lookup.
+    """
+    owners = MAGPIE_PROVIDER_ALIASES.get(provider, {provider})
+    try:
+        rows = gateway_models(timeout=5.0)
+    except Exception as exc:
+        print(f"  ⚠️  Magpie model catalog {provider} error: {exc}")
+        return []
+    if rows is None:
+        print(f"  ⚠️  Magpie model catalog {provider} unavailable")
+        return []
+    models = []
+    for row in rows:
+        owner = str(row.get("owned_by") or "").lower()
+        if owner not in owners:
+            continue
+        model_id = row.get("id")
+        if not isinstance(model_id, str) or not model_id:
+            continue
+        models.append(
+            {
+                "id": model_id,
+                "name": row.get("display_name") or model_id,
+                "context": row.get("context_window") or row.get("context_length"),
+                "modalities": row.get("modalities"),
+                "tool_call": bool(row.get("tool_call")),
+                "reasoning": bool(row.get("reasoning")),
+            }
+        )
+    return models
+
 
 def fetch_brew_models(provider: str) -> list[dict]:
-    """Fetch model list from brew models CLI."""
-    try:
-        result = subprocess.run(
-            ["models", "list", "--json", provider],
-            capture_output=True, text=True, timeout=30,
-        )
-        if result.returncode != 0:
-            print(f"  ⚠️  brew models {provider} failed: {result.stderr[:100]}")
-            return []
-        return json.loads(result.stdout)
-    except Exception as e:
-        print(f"  ⚠️  brew models {provider} error: {e}")
-        return []
+    """Compatibility name for the Magpie-only model catalog lookup.
+
+    The old ``models`` CLI was a second catalog source and could silently
+    produce a different M1 snapshot. It is intentionally no longer invoked.
+    Keep this function name for callers of the historical synchronizer API.
+    """
+    return fetch_magpie_models(provider)
 
 
-def fetch_cc_switch_pricing() -> dict:
-    """Fetch pricing from cc-switch DB. Returns {model_id: {input, output}}."""
+def fetch_magpie_pricing() -> dict[str, dict[str, float]]:
+    """Fetch per-token pricing from the local Magpie model catalog.
+
+    Magpie exposes prompt/completion prices per token.  M1 YAML stores prices
+    per 1K tokens, so this function performs the unit conversion and returns
+    only the small normalized pricing map.
+    """
     pricing = {}
-    if not CC_SWITCH_DB.exists():
-        return pricing
     try:
-        conn = sqlite3.connect(str(CC_SWITCH_DB))
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT model_id, input_cost_per_million, output_cost_per_million "
-            "FROM model_pricing"
-        )
-        for row in cur.fetchall():
-            model_id, inp, out = row
-            pricing[model_id] = {
-                "cost_per_1k_input": round(float(inp) / 1000, 6),
-                "cost_per_1k_output": round(float(out) / 1000, 6),
-            }
-        conn.close()
+        models = gateway_models(timeout=5.0)
     except Exception as e:
-        print(f"  ⚠️  cc-switch DB error: {e}")
+        print(f"  ⚠️  Magpie model catalog error: {e}")
+        return pricing
+    if models is None:
+        print("  ⚠️  Magpie model catalog unavailable; continuing without catalog pricing")
+        return pricing
+
+    for model in models:
+        model_id = model.get("id")
+        raw = model.get("pricing")
+        if not isinstance(model_id, str) or not isinstance(raw, dict):
+            continue
+        normalized: dict[str, float] = {}
+        for source_key, target_key in (
+            ("prompt", "cost_per_1k_input"),
+            ("completion", "cost_per_1k_output"),
+        ):
+            value = raw.get(source_key)
+            if isinstance(value, bool) or value is None:
+                continue
+            try:
+                normalized[target_key] = round(float(value) * 1000, 6)
+            except (TypeError, ValueError):
+                continue
+        if normalized:
+            pricing[model_id] = normalized
     return pricing
 
 
+def find_magpie_pricing(pricing: dict[str, dict[str, float]], model_id: str) -> dict[str, float]:
+    """Match an M1 model id to Magpie's exact id or a safe suffix match."""
+    exact = pricing.get(model_id)
+    if exact is not None:
+        return exact
+    lowered = model_id.lower()
+    matches = [value for key, value in pricing.items() if key.lower().endswith(lowered)]
+    return matches[0] if len(matches) == 1 else {}
+
+
 def normalize_capabilities(model: dict) -> list[str]:
-    """Derive capabilities from brew model data."""
+    """Derive capabilities from Magpie catalog model data."""
     caps = ["chat"]
-    modalities = (model.get("modalities") or "").lower()
+    raw_modalities = model.get("modalities") or ""
+    if isinstance(raw_modalities, dict):
+        values = []
+        for value in raw_modalities.values():
+            if isinstance(value, list):
+                values.extend(str(item) for item in value)
+            elif value:
+                values.append(str(value))
+        modalities = " ".join(values).lower()
+    else:
+        modalities = str(raw_modalities).lower()
     if "image" in modalities or "vision" in modalities:
         caps.append("vision")
     if model.get("tool_call"):
@@ -106,30 +181,34 @@ def parse_context(ctx_str: str | None) -> int:
     return int(ctx_str) if ctx_str.isdigit() else 128000
 
 
-def sync_provider(provider: str, dry_run: bool = False) -> tuple[int, int]:
+def sync_provider(
+    provider: str,
+    dry_run: bool = False,
+    magpie_pricing: dict[str, dict[str, float]] | None = None,
+) -> tuple[int, int]:
     """Sync a single provider's model definitions.
 
-    Returns (brew_count, written_count).
+    Returns (source_model_count, written_count).
     """
-    brew_models = fetch_brew_models(provider)
-    if not brew_models:
+    catalog_models = fetch_brew_models(provider)
+    if not catalog_models:
         return 0, 0
 
-    cc_pricing = fetch_cc_switch_pricing()
+    magpie_pricing = magpie_pricing or {}
     engine = PROVIDERS[provider]["engine"]
 
     models_out = []
-    for bm in brew_models:
+    for bm in catalog_models:
         mid = bm.get("id")
         if not mid:
             continue
 
-        # Merge pricing from cc-switch or use brew data
-        cost = cc_pricing.get(mid, {})
+        # Merge pricing from the Magpie catalog.
+        cost = find_magpie_pricing(magpie_pricing, mid)
         inp_cost = cost.get("cost_per_1k_input", None)
         out_cost = cost.get("cost_per_1k_output", None)
 
-        # Fall back to brew pricing (also per-million, convert to per-1K)
+        # Keep any provider-supplied catalog pricing as a compatibility fallback.
         if inp_cost is None and bm.get("input_cost") is not None:
             inp_cost = round(float(bm["input_cost"]) / 1000, 6)
         if out_cost is None and bm.get("output_cost") is not None:
@@ -151,7 +230,7 @@ def sync_provider(provider: str, dry_run: bool = False) -> tuple[int, int]:
         "status": "active",
         "engine_ref": engine,
         "model_driven_refs": {
-            "source": "brew+cc-switch",
+            "source": "magpie",
             "synced_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         },
         "governance": {
@@ -172,7 +251,7 @@ def sync_provider(provider: str, dry_run: bool = False) -> tuple[int, int]:
             yaml.dump(data, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
         print(f"  ✅ {fname} ({len(models_out)} models)")
 
-    return len(brew_models), len(models_out)
+    return len(catalog_models), len(models_out)
 
 
 def main():
@@ -186,25 +265,30 @@ def main():
     )
     args = parser.parse_args()
 
-    M1_MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    if not args.dry_run:
+        M1_MODEL_DIR.mkdir(parents=True, exist_ok=True)
     providers = [p.strip() for p in args.providers.split(",") if p.strip()]
-    total_brew = 0
+    total_source = 0
     total_written = 0
 
-    print("🔁 Syncing M1 model definitions from brew + cc-switch")
+    print("🔁 Syncing M1 model definitions from Magpie")
     print(f"   Providers: {', '.join(providers)}")
     print(f"   Output:    {M1_MODEL_DIR}")
     print(f"   {'[DRY RUN]' if args.dry_run else ''}")
     print()
 
+    magpie_pricing = fetch_magpie_pricing()
     for provider in providers:
         print(f"  {provider}...")
-        brew_cnt, written_cnt = sync_provider(provider, dry_run=args.dry_run)
-        total_brew += brew_cnt
+        source_count, written_cnt = sync_provider(
+            provider, dry_run=args.dry_run, magpie_pricing=magpie_pricing
+        )
+        total_source += source_count
         total_written += written_cnt
 
     print()
-    print(f"✨ Done: {total_brew} models from brew, {total_written} written to M1 YAML")
+    action = "would write" if args.dry_run else "written"
+    print(f"✨ Done: {total_source} source models, {total_written} {action} to M1 YAML")
 
 
 if __name__ == "__main__":

@@ -13,11 +13,11 @@ status: active
 
 ## Responsibilities
 
-AetherForge is part of the eCOS v6 workspace. See [`../README.md`](../README.md) for a one-line description and [`../CAPABILITY-MAP.md`](../CAPABILITY-MAP.md) for capability mapping.
+AetherForge is part of the eCOS v6 workspace. See the [repository README](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/README.md) for a one-line description and the [capability map](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CAPABILITY-MAP.md) for capability mapping.
 
 ## Key Surfaces
 
-- `packages/gateway/` — LLM Gateway (ModelGateway, ModelScheduler, CredentialsManager, cc-switch sync, SSOT loader)
+- `packages/gateway/` — LLM Gateway (ModelGateway, ModelScheduler, CredentialsManager, Magpie gateway sync, SSOT loader)
 - `packages/mesh/` — Compute Mesh (topology discovery, node scheduler, worker pool)
 - `packages/swarm/` — Swarm Engine (GraphWorkflow, Hatcher, IntelligentAgent, risk/trust/pi, digital brain workers)
 - `src/aetherforge/` — Core (CLI, MCP server, triage router, route scheduler)
@@ -30,7 +30,7 @@ AetherForge is part of the eCOS v6 workspace. See [`../README.md`](../README.md)
 |------|--------|--------|---------|
 | Local | omlxcd Unix-socket API | Runtime inventory | AetherForge alias → omlxc physical placement |
 | Cloud Paid | DeepSeek, OpenRouter, Anthropic | 74 | Registry → SSOTProviderAdapter → direct API |
-| Cloud Free/Forward | GLM, Kimi, MiniMax, Nvidia, etc. | 47 | cc-switch → CredentialsManager → SSOTProviderAdapter |
+| Cloud Free/Forward | GLM, Kimi, MiniMax, Nvidia, etc. | 47 | Magpie → CredentialsManager → SSOTProviderAdapter |
 
 ### Key Components
 
@@ -40,15 +40,15 @@ AetherForge is part of the eCOS v6 workspace. See [`../README.md`](../README.md)
 - **GraphWorkflow** — DAG-based workflow engine with checkpoint/resume, admission grants, retry policy
 - **Hatcher** — Agent factory spawning CLI subprocesses, internal threads, or external agent CLIs
 - **RiskEngine** — 5-level dynamic safety gate (L0 auto → L4 forbidden) with trust accumulation
-- **cc-switch Adapter** — Syncs 15 cloud providers + 57 model prices from cc-switch iCloud DB
+- **Magpie Adapter** — Reads provider catalog and quota projections from the local Magpie gateway. Legacy cc-switch/CodexBar import paths do not execute.
 
 ## Design Notes
 
 - Runtime facts (counts, ports, health) are intentionally not maintained here. Use the workspace registries and project source as the truth.
 - The authenticated `9290` OpenAI facade remains the public local entry. The optional `4000` transition listener uses the same aiohttp application and `ModelGateway` singleton, so it cannot create a second inference path. Inventory cliffs from omlxcd (`inventory_drop`) are observed on `GET /v1/compute`; `GET /health` stays an identity-only liveness probe.
 - `legacy` is rollback-only. `shadow` adds only a read-only plan. `active` routes local work exclusively through omlxc; hybrid may enter the existing cloud chain only after typed unavailable/capacity/timeout failures, while K1 fails closed.
-- For boundaries and call chains, read [`../BOUNDARY.md`](../BOUNDARY.md) and [`../CALLCHAIN.md`](../CALLCHAIN.md).
-- For developer rules, read [`../AGENTS.md`](../AGENTS.md).
+- For boundaries and call chains, read the [boundary guide](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/BOUNDARY.md) and [call chain guide](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CALLCHAIN.md).
+- For developer rules, read [AGENTS.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/AGENTS.md).
 
 ## Component Overview
 
@@ -66,4 +66,4 @@ graph TD
 ```
 
 - Arrows show typical interaction flow, not strict call direction.
-- See [`../CALLCHAIN.md`](../CALLCHAIN.md) for detailed call chains.
+- See the [call chain guide](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CALLCHAIN.md) for detailed call chains.

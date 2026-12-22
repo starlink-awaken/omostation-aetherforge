@@ -1634,7 +1634,7 @@ class ModelGateway:
         return any(k in mid for k in self._config.no_think_preset_models)
 
     def _budget_guard(self, model_id: str) -> None:
-        """预算拦截(codexbar 遗产接线): 超月限且 action=block 则拒绝。
+        """预算拦截: 超月限且 action=block 则拒绝。
 
         budgets 表此前有配置无执行 —— 超支无保护。抛 RuntimeError 进
         fallback 链换下一个模型, 与其它失败同路径。
@@ -2342,15 +2342,18 @@ class ModelGateway:
                     and _id_tail(item.id) == local_key
                 )
             else:
-                app_id = self._resolve_model_id(local_key, ("ENG-OMLX-LOCAL",))
+                # Resolve from the caller's logical name so an unavailable
+                # alias target can fall back to an already-registered logical
+                # model (for example, ``embedding`` in a test or legacy pool).
+                app_id = self._resolve_model_id(model, ("ENG-OMLX-LOCAL",))
                 if app_id:
                     candidates.append(app_id)
-                lm = self._lmstudio_fallback(local_key)
+                lm = self._lmstudio_fallback(local_key) or self._lmstudio_fallback(model)
                 if lm:
                     lm_id = self._resolve_model_id(lm, ("ENG-LMSTUDIO-",))
                     if lm_id:
                         candidates.append(lm_id)
-                ollama = self._ollama_fallback(local_key)
+                ollama = self._ollama_fallback(local_key) or self._ollama_fallback(model)
                 if ollama:
                     ollama_id = self._resolve_model_id(ollama, ("ENG-OLLAMA-",))
                     if ollama_id:
@@ -2521,51 +2524,47 @@ class ModelGateway:
         model_name: str,
         engine_prefixes: tuple[str, ...] | None = None,
     ) -> str | None:
-        """解析模型名到 registry ID.
+        """解析模型名到 registry ID。
 
-        2026-08-10 实测缺陷: 末尾曾是 `model_name.lower() in m.id.lower()` 的
-        裸子串匹配, 会把意图名撞到任意名字里含该子串的模型上, 且悄无声息:
-            reasoning → ENG-LMSTUDIO-MACMINI/qwen3-4b-...-reasoning-distilled
-            embedding → ENG-CC-SWITCH/gemini-embedding-001   (本地请求上了云!)
-        顶包出来的模型往往能返回 200, 错误一路沉到"回答变奇怪"才被发现。
-
-        现在只认精确匹配(整名, 或去掉 ENGINE 前缀后的整名)。同一模型在
-        多引擎上重复出现时(LM Link 池)按 _ENGINE_PREFERENCE 定序, 保证
-        可复现 —— 原来的 matches[0] 取决于 registry 遍历顺序。
+        只认精确匹配，优先使用别名目标。当别名目标暂时不在当前
+        registry，而调用方的原始逻辑名已注册时，回退到原始逻辑名，
+        避免一个过期别名把已有本地能力误判为 ``no provider``。
         """
-        model_name = self.resolve_alias(model_name)
+        requested_name = model_name
+        resolved_name = self.resolve_alias(model_name)
+        names_to_try = [resolved_name]
+        if requested_name != resolved_name:
+            names_to_try.append(requested_name)
         reg = self._registry
 
         def _allowed(model_id: str) -> bool:
             return not engine_prefixes or model_id.partition("/")[0].startswith(engine_prefixes)
 
-        if reg.get(model_name) and _allowed(model_name):
-            return model_name
-        # 2026-08-23: 曾经是手写静态列表(_ENGINE_PREFERENCE + 几个硬编码云端
-        # 前缀), SSOT 新增引擎时必须记得同步更新, 否则那个引擎下的所有模型都
-        # 会"not in registry"而不是走到下面的 tail 匹配兜底 —— 一次真实故障
-        # 就是这么产生的(10 个云端引擎当时全部缺失)。改为动态枚举 registry 里
-        # 实际注册的全部引擎: 本地引擎仍按 _ENGINE_PREFERENCE 定义的顺序优先
-        # (保持既有的确定性排序语义), 其余(含云端/CC-SWITCH/未来任何新引擎)
-        # 按 provider_names() 的字母序补在后面, 不需要再手工维护第二份清单。
         direct_engines = _ENGINE_PREFERENCE + tuple(
             name for name in reg.provider_names() if name not in _ENGINE_PREFERENCE
         )
-        for engine in direct_engines:
-            candidate = f"{engine}/{model_name}"
-            if _allowed(candidate) and reg.get(candidate):
-                return candidate
 
-        # 本机 omlx key 有专属端口, 该走 ensure + 直连;
-        # 让它落到别的引擎上就是顶包, 直接拒绝。
-        if model_name in self._config.model_ports and not engine_prefixes:
-            return None
+        for candidate_name in names_to_try:
+            if reg.get(candidate_name) and _allowed(candidate_name):
+                return candidate_name
 
-        matches = [m.id for m in reg.list_models() if _id_tail(m.id) == model_name and _allowed(m.id)]
-        if not matches:
-            return None
-        matches.sort(key=_engine_rank)
-        return matches[0]
+            for engine in direct_engines:
+                candidate = f"{engine}/{candidate_name}"
+                if _allowed(candidate) and reg.get(candidate):
+                    return candidate
+
+            # 本机 omlx key 有专属端口, 该走 ensure + 直连。
+            if candidate_name in self._config.model_ports and not engine_prefixes:
+                continue
+
+            matches = [
+                m.id for m in reg.list_models() if _id_tail(m.id) == candidate_name and _allowed(m.id)
+            ]
+            if matches:
+                matches.sort(key=_engine_rank)
+                return matches[0]
+
+        return None
 
     @property
     def metrics(self) -> MetricsCollector:

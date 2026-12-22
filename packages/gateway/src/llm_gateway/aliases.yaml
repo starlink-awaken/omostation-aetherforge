@@ -27,9 +27,15 @@ aliases:
   haiku: qwen4-35b-a3b-splash
 
   # ── 调用方高频直呼的目录名 → 实测常驻档 ──
+  coder: qwen4-35b-a3b-splash
+  coder-fast: qwen4-35b-a3b-splash
+  coder-next: qwen3-coder-next
+  reasoner: qwen3.8-27b-splash
+  reasoner-lite: qwen4-35b-a3b-splash
   reasoning: qwen3.8-27b-splash
   coding: qwen4-35b-a3b-splash
   mid-local: qwen4-35b-a3b-splash
+  qwen38-27b: qwen3.8-27b-splash
 
   # ── 长上下文(本机 1M) / 集群兜底 ──
   long-context: qwen4-35b-a3b-splash-local
@@ -37,12 +43,20 @@ aliases:
 
   # ── 视觉档(本机 splash 看图 / 集群转 CUDA) ──
   vision: qwen4-35b-a3b-splash-local
+  vision-mid: qwen4-35b-a3b-splash-local
   vision-cluster: cluster-default
 
   # ── 嵌入 ──
   embedding: bge-m3-embedding
   embed: bge-m3-embedding
   embed-local: bge-m3-embedding
+
+  # ── 多媒体虚拟目标，由 phosphene adapter 处理 ──
+  image: phosphene-flux2-klein
+  video: phosphene-ltx
+  video-ltx: phosphene-ltx
+  video-h3: phosphene-h3
+  video-dialogue: phosphene-h3
 
   # ── 高频意图 ──
   fast: qwen4-35b-a3b-splash

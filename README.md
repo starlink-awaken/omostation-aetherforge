@@ -137,6 +137,7 @@ Unsupported remote retrieval (`fileData`) and server-side cache
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [API / Usage Reference](docs/API.md)
 - [Architecture Overview](docs/ARCHITECTURE.md)
+- [Quota and Model Sources](docs/MAGPIE-MIGRATION.md)
 
 ---
 

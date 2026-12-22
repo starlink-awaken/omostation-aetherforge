@@ -1,8 +1,9 @@
 site_name: AetherForge
 site_description: 你的个人 AI 算力中心 — LLM 网关 + 算力网格 + 多 Agent 编排
 site_url: https://aetherforge.dev
-repo_url: https://github.com/aetherforge/aetherforge
+repo_url: https://github.com/starlink-awaken/omostation-aetherforge
 edit_uri: edit/main/docs/
+exclude_docs: README.md
 
 theme:
   name: material
@@ -30,7 +31,7 @@ theme:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/aetherforge/aetherforge
+      link: https://github.com/starlink-awaken/omostation-aetherforge
 
 nav:
   - 首页: index.md
@@ -39,10 +40,29 @@ nav:
     - LLM 调用 (Gateway): guide/gateway.md
     - 算力网格 (Mesh): guide/mesh.md
     - 多 Agent (Swarm): guide/swarm.md
-  - API 参考: api.md
-  - 架构: architecture.md
-  - 对比: comparison.md
-  - 开发: development.md
+    - 配额与模型来源 (Magpie): MAGPIE-MIGRATION.md
+  - API 参考: API.md
+  - 架构: ARCHITECTURE.md
+  - 对比: COMPARISON.md
+  - 开发: DEVELOPMENT.md
+  - 参考资料:
+    - 使用指南总览: GUIDE.md
+    - 常见问题: FAQ.md
+    - 故障排查: TROUBLESHOOTING.md
+    - 最佳实践: BEST_PRACTICES.md
+    - 迁移指南: MIGRATION.md
+    - 审计记录: AUDIT.md
+    - 治理与死代码: GOVERNANCE-DEADCODE.md
+    - 治理 V1: GOVERNANCE-V1.md
+    - OMO: OMO.md
+    - 研究记录: RESEARCH.md
+    - L0 路线图: ROADMAP-L0.md
+    - S0 模型选择: S0-model-selection.md
+    - S0-S3 执行: func-01-s0-s3-execution.md
+    - 敏感流排查: j1-j4-sensitive-stream-binary-triage-conclusion.md
+    - OMLX 模型登记: omlx-dead-models-registry.md
+    - Tailscale 远程设置: tailscale-remote-setup.md
+    - Superpowers 设计稿: superpowers/specs/2026-06-round1-design.md
 
 markdown_extensions:
   - pymdownx.highlight:

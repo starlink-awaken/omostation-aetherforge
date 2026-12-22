@@ -19,6 +19,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 ## Release Checklist
 
 - [ ] All tests pass on `main`.
+- [ ] All workspace packages build with `uv build --all-packages`.
+- [ ] Documentation builds with `uv run --extra docs mkdocs build --strict`.
 - [ ] `CHANGELOG.md` is updated with the new version and date.
 - [ ] Version strings are bumped (e.g. `pyproject.toml`, `package.json`).
 - [ ] A release PR is reviewed and merged.

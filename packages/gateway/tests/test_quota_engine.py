@@ -19,14 +19,14 @@ class TestProviderData:
         from llm_gateway.quota_engine import ProviderData
 
         pd = ProviderData(
-            provider="openai", available=True, status="available", quota_pct=80.0, quota_source="codexbar"
+            provider="openai", available=True, status="available", quota_pct=80.0, quota_source="magpie"
         )
         d = pd.to_dict()
         assert d["provider"] == "openai"
         assert d["available"] is True
         assert d["status"] == "available"
         assert d["quota_pct"] == 80.0
-        assert d["quota_source"] == "codexbar"
+        assert d["quota_source"] == "magpie"
 
 
 class TestQuotaEngineCache:
@@ -101,8 +101,7 @@ type: QuotaDefinition
 provider: test_provider
 quota_model: test_model_type
 unit: USD
-source: codexbar
-check_command: test_command usage --provider test_provider --format json
+source: magpie
 refresh_interval: 100
 """
         (quota_dir / "QD-TEST.yaml").write_text(qd_data, encoding="utf-8")
@@ -114,6 +113,6 @@ refresh_interval: 100
 
         # 3. 实例化并验证加载
         qe = quota_engine.QuotaEngine()
-        assert "test_provider" in qe._codexbar_providers
+        assert "test_provider" in qe._magpie_providers
         assert qe._quota_model_map["test_provider"] == "test_model_type"
-        assert qe._check_commands["test_provider"] == "test_command usage --provider test_provider --format json"
+        assert "test_provider" not in qe._check_commands
