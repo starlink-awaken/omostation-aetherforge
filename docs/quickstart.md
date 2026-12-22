@@ -77,4 +77,4 @@ aetherforge swarm run "调研 AI Agent 框架并对比"
 
 - 阅读 [Gateway 使用指南](guide/gateway.md)
 - 阅读 [Mesh 使用指南](guide/mesh.md)
-- 查看 [API 参考](api.md)
+- 查看 [API 参考](API.md)

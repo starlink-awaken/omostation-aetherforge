@@ -23,7 +23,7 @@ Usage::
 Design:
   - In-process Python call (zero network overhead)
   - Unified routing via ModelGateway (direct port for local, API for cloud)
-  - Unified credentials via CredentialsManager (synced from cc-switch)
+  - Unified credentials via CredentialsManager (quota and provider state from Magpie)
   - Sensitive flow detection (K1 hard gate)
   - Thinking strip (Qwen3 thinking tags removed)
 

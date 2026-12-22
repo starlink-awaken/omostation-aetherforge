@@ -1,4 +1,7 @@
-"""CredentialsManager — SQLite 凭据 + 配额 + 约束管理 (原 cc-switch + codexbar 遗产).
+"""CredentialsManager — SQLite 凭据 + 配额 + 约束管理。
+
+Magpie 是唯一的运行时配额来源。旧 cc-switch/CodexBar 名称仅保留为
+无副作用的 API 兼容入口，不再扫描旧 CLI、读取旧数据库或执行旧命令。
 
 替代环境变量管理 API Key，提供:
   - 凭据安全存储 (SQLite + 可选的加密)
@@ -26,7 +29,6 @@ CLI::
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sqlite3
@@ -95,229 +97,42 @@ class BudgetConstraint:
 
 # ── CodexBar integration ──────────────────────────────────────────────────
 
-_CODEXBAR_PATH: str | None = None
-
-
 def _find_codexbar() -> str | None:
-    """Locate the codexbar binary (used by CodexBarProvider)."""
-    global _CODEXBAR_PATH
-    if _CODEXBAR_PATH is not None:
-        return _CODEXBAR_PATH
-    for path in os.environ.get("PATH", "").split(":"):
-        candidate = os.path.join(path, "codexbar")
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            _CODEXBAR_PATH = candidate
-            return candidate
-    _CODEXBAR_PATH = ""
+    """Deprecated compatibility probe. Magpie replaced CodexBar."""
     return None
 
 
 def codexbar_available() -> bool:
-    """Check if codexbar CLI is installed."""
-    return _find_codexbar() is not None
-
-
-_PROVIDER_MAP = {
-    "openai": "openai",
-    "anthropic": "claude",
-    "gemini": "gemini",
-    "deepseek": "deepseek",
-    "azure": "azure-openai",
-    "bedrock": "bedrock",
-    "ollama": "ollama",
-    "vertex": "vertexai",
-}
+    """Compatibility status. CodexBar is never an active source."""
+    return False
 
 
 def fetch_codexbar_quota(provider: str) -> dict[str, Any]:
-    """Fetch real-time quota from codexbar CLI.
+    """Compatibility wrapper that delegates to Magpie without old CLI access."""
+    from .magpie_client import fetch_magpie_quota
 
-    Returns dict with ``limit``, ``used``, ``remaining`` or
-    ``{"status": "unavailable"}``.
-
-    This is the direct replacement for the old ``CodexBarCache``
-    in SharedBrain B-OS.
-    """
-    codexbar = _find_codexbar()
-    if not codexbar:
-        return {"status": "unavailable", "reason": "codexbar not installed"}
-
-    mapped = _PROVIDER_MAP.get(provider, provider)
-    import json
-    import subprocess
-
-    try:
-        result = subprocess.run(
-            [codexbar, "usage", "--format", "json", "--provider", mapped],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        if result.returncode != 0:
-            return {"status": "unavailable", "reason": f"codexbar exit {result.returncode}"}
-
-        data = json.loads(result.stdout)
-        # codexbar returns a list: [{"source":"api","provider":"deepseek","usage":{...}}]
-        if isinstance(data, list) and len(data) > 0:
-            entry = data[0]
-            usage = entry.get("usage", {})
-            primary = usage.get("primary", {})
-            used_pct = primary.get("usedPercent", 0)
-            reset_desc = primary.get("resetDescription", "")
-            return {
-                "status": "available",
-                "source": "codexbar",
-                "provider": entry.get("provider", provider),
-                "limit": 100,
-                "used": used_pct,
-                "remaining": 100 - used_pct,
-                "usage_pct": used_pct,
-                "reset_description": reset_desc,
-                "raw": data,
-            }
-        if isinstance(data, dict):
-            return {
-                "status": "available",
-                "source": "codexbar",
-                "limit": data.get("limit", data.get("total", 0)),
-                "used": data.get("used", data.get("consumed", 0)),
-                "remaining": data.get("remaining", data.get("remaining_credits", 0)),
-                "raw": data,
-            }
-        return {"status": "available", "source": "codexbar", "raw": data}
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError) as e:
-        return {"status": "unavailable", "reason": str(e)}
+    return fetch_magpie_quota(provider)
 
 
-# ── CC-Switch DB integration ────────────────────────────────────────────────
-
-
-# Default cc-switch DB path
-_DEFAULT_CC_SWITCH_DB = str(Path.home() / "SharedConf" / "CC_Switch" / "cc-switch.db")
+# ── Legacy compatibility names ─────────────────────────────────────────────
 
 
 def _find_cc_switch_db() -> str | None:
-    """Find cc-switch DB across possible locations — prefer largest (most complete)."""
-    candidates = [
-        Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "SharedConf" / "CC_Switch" / "cc-switch.db",
-        Path.home() / ".cc-switch" / "cc-switch.db",
-        Path(_DEFAULT_CC_SWITCH_DB),
-    ]
-    env_path = os.environ.get("BOS_CC_SWITCH_DB", "")
-    if env_path:
-        candidates.insert(0, Path(env_path))
-    # Prefer the largest file (iCloud sync > local copy)
-    found = [(str(p), p.stat().st_size) for p in candidates if p.exists() and p.stat().st_size > 0]
-    if not found:
-        return None
-    found.sort(key=lambda x: -x[1])  # largest first
-    return found[0][0]
+    """Deprecated compatibility probe. Magpie replaced cc-switch storage."""
+    return None
 
 
 def import_from_cc_switch(db_path: str | None = None) -> int:
-    """Import credentials from cc-switch SQLite database.
-
-    Reads the ``providers`` table from cc-switch's DB and imports
-    any credentials with API keys into CredentialsManager.
-
-    Also imports model pricing data from ``model_pricing`` table.
-
-    Args:
-        db_path: Path to cc-switch SQLite DB. Falls back to
-                 ``BOS_CC_SWITCH_DB`` env var, then default path
-                 ``~/SharedConf/CC_Switch/cc-switch.db``.
-
-    Returns:
-        Number of credentials imported.
-    """
-    global _cc_switch_importing
-    try:
-        _cc_switch_importing  # type: ignore[reportUnboundVariable]
-    except NameError:
-        _cc_switch_importing = False
-    if _cc_switch_importing:
-        return 0
-    _cc_switch_importing = True
-    try:
-        return _import_cc_switch_impl(db_path)
-    finally:
-        _cc_switch_importing = False
+    """Deprecated no-op. The old database is never opened."""
+    del db_path
+    _log.warning("cc-switch import ignored: Magpie is the only runtime source")
+    return 0
 
 
 def _import_cc_switch_impl(db_path: str | None = None) -> int:
-    """Internal implementation of cc-switch import.
-
-    Extracts ALL credential types from cc-switch providers (not just ANTHROPIC/OPENAI),
-    imports model_pricing data, and handles iCloud-synced DBs.
-    """
-    path = db_path or _find_cc_switch_db()
-    if not path:
-        _log.info("cc-switch DB not found in any known location")
-        return 0
-
-    count = 0
-    try:
-        with _get_connection(path) as conn:
-            rows = conn.execute(
-                "SELECT name, settings_config, website_url FROM providers"
-            ).fetchall()
-
-        cm = CredentialsManager()
-        for name, settings_json, _website_url in rows:
-            if not settings_json:
-                continue
-            try:
-                settings = json.loads(settings_json)
-                env = settings.get("env", {})
-
-                # Extract API key from any env var matching key patterns
-                auth_token = ""
-                base_url = ""
-                for k, v in env.items():
-                    ku = k.upper()
-                    if not auth_token and ("KEY" in ku or "TOKEN" in ku or "AUTH" in ku) and "TIMEOUT" not in ku:
-                        auth_token = v
-                    if not base_url and ("BASE_URL" in ku or "API_BASE" in ku):
-                        base_url = v
-
-                # Also check non-env credential fields
-                if not auth_token and "apiKey" in settings:
-                    auth_token = settings["apiKey"]
-                if not base_url and "apiBaseUrl" in settings:
-                    base_url = settings["apiBaseUrl"]
-
-                if auth_token:
-                    provider_key = name.lower().replace(" ", "_").replace("-", "_").split("/")[0]
-                    cm.add_key(provider_key, auth_token, base_url=base_url, note=f"from cc-switch: {name}")
-                    count += 1
-            except (json.JSONDecodeError, Exception) as exc:
-                _log.debug("cc-switch import error for %s: %s", name, exc)
-                continue
-
-        # Import model pricing data
-        try:
-            from .pricing import ModelPrice
-            with _get_connection(path) as conn:
-                pricing_rows = conn.execute(
-                    "SELECT model_id, display_name, input_cost_per_million, output_cost_per_million "
-                    "FROM model_pricing"
-                ).fetchall()
-            pr = PricingRegistry()
-            for model_id, _display_name, in_cost, out_cost in pricing_rows:
-                pr.register(ModelPrice(
-                    model_id=model_id,
-                    display_name=_display_name or model_id,
-                    cost_per_1k_input=float(in_cost or 0) / 1000.0,
-                    cost_per_1k_output=float(out_cost or 0) / 1000.0,
-                ))
-            _log.info("cc-switch import: %d model prices synced", len(pricing_rows))
-        except (sqlite3.Error, Exception) as exc:
-            _log.debug("cc-switch pricing import skipped: %s", exc)
-
-        _log.info("cc-switch import: %d credentials from %s", count, path)
-    except (sqlite3.Error, OSError) as e:
-        _log.warning("cc-switch import failed: %s", e)
-    return count
+    """Private compatibility no-op kept to prevent legacy database access."""
+    del db_path
+    return 0
 
 
 class CredentialsManager:
@@ -335,7 +150,7 @@ class CredentialsManager:
         self._pricing = PricingRegistry()
         self._init_db()
         self._migrate_env_vars()
-        # cc-switch import is NOT automatic — use import_from_cc_switch() explicitly
+        # Legacy cc-switch import is intentionally never invoked. Magpie is authoritative.
 
     def _init_db(self) -> None:
         """Initialize schema."""
@@ -419,11 +234,10 @@ class CredentialsManager:
         """Add an API key for a provider.
 
         Idempotent on (provider, api_key): re-adding the same pair updates its
-        metadata in place instead of inserting a duplicate row. 2026-08-23:
-        import_from_cc_switch() calls this unconditionally on every gateway
-        start with no de-dup, which had produced 748 duplicate rows for a
-        single kimi_for_coding key over ~2 months of restarts before this was
-        caught by chance while debugging an unrelated routing issue.
+        metadata in place instead of inserting a duplicate row. Before the
+        Magpie migration, the legacy cc-switch importer called this on every
+        gateway start without de-duplication. That historical behavior had
+        produced duplicate rows for one provider key and is no longer active.
         """
         with self._lock:
             with _get_connection(self._db_path) as conn:
@@ -690,33 +504,35 @@ class CredentialsManager:
     def get_quota(self, provider: str, use_codexbar: bool = True) -> dict[str, Any]:
         """Get quota status for a provider.
 
-        Tries codexbar CLI first (real-time quota), falls back to
-        local budget tracking.
+        Tries the Magpie gateway first, then local budget tracking. The legacy
+        ``use_codexbar`` argument is accepted for source compatibility only.
 
         Args:
             provider: Provider name.
-            use_codexbar: If True (default), try codexbar first.
+            use_codexbar: Retained for API compatibility. Magpie is always tried first.
 
         Returns:
             Dict with ``provider``, ``limit``, ``used``, ``remaining``,
-            ``usage_pct``, and ``source`` (``"codexbar"`` or ``"local"``).
+            ``usage_pct``, and ``source`` (``"magpie"`` or ``"local"``).
         """
-        # Try codexbar first
-        if use_codexbar and codexbar_available():
-            cq = fetch_codexbar_quota(provider)
-            if cq.get("status") == "available":
-                limit = cq.get("limit", 0) or 0
-                used = cq.get("used", 0) or 0
-                remaining = cq.get("remaining", 0) or max(0, limit - used)
-                return {
-                    "provider": provider,
-                    "source": "codexbar",
-                    "limit": limit,
-                    "used": used,
-                    "remaining": remaining,
-                    "usage_pct": round((used / limit * 100) if limit > 0 else 0, 1),
-                    "reset_description": cq.get("reset_description", ""),
-                }
+        from .magpie_client import fetch_magpie_quota
+
+        magpie_quota = fetch_magpie_quota(provider)
+        if magpie_quota.get("status") == "available":
+            used_pct = magpie_quota.get("used_pct")
+            result = {
+                "provider": provider,
+                "source": "magpie",
+                "status": "available",
+                "limit": magpie_quota.get("limit"),
+                "used": magpie_quota.get("used"),
+                "remaining": magpie_quota.get("remaining"),
+                "usage_pct": used_pct,
+                "remaining_pct": magpie_quota.get("remaining_pct"),
+                "reset_at": magpie_quota.get("reset_at"),
+                "quota_known": bool(magpie_quota.get("quota_known")),
+            }
+            return result
 
         # Fallback to local budget tracking
         with self._lock:

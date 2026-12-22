@@ -1,7 +1,7 @@
 """QuotaEngine — 统一配额引擎 (异步缓存版).
 
 架构:
-  - 后台线程定时拉取 codexbar 数据 → 写缓存
+  - 后台线程定时拉取 Magpie 配额数据 → 写缓存
   - get_quota() / get_status() 只读缓存，从不阻塞
   - 大盘 0.1s 返回
 
@@ -21,10 +21,8 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
-import subprocess
 import threading
 import time
 from dataclasses import dataclass
@@ -34,6 +32,7 @@ from typing import Any
 from aetherforge._paths import M1_QUOTA_DIR
 
 from .credentials import CredentialsManager
+from .magpie_client import fetch_magpie_quota, normalize_magpie_entry, quota_entries
 
 _log = logging.getLogger(__name__)
 
@@ -73,7 +72,7 @@ class ProviderData:
     quota_pct: float = 100.0
     balance: float = 0.0
     balance_unit: str = ""
-    quota_source: str = ""  # codexbar | local | unknown
+    quota_source: str = ""  # magpie | local | unknown
     error: str = ""
     updated_at: float = 0.0
 
@@ -92,9 +91,9 @@ class ProviderData:
         }
 
 
-# ── codexbar supported providers ────────────────────────────────────────
+# ── Magpie provider hints ───────────────────────────────────────────────
 
-CODEXBAR_PROVIDERS = {
+MAGPIE_PROVIDERS = {
     "deepseek": "deepseek",
     "openai": "openai",
     "anthropic": "claude",
@@ -109,7 +108,6 @@ CODEXBAR_PROVIDERS = {
     "kimi": "kimi",
     "zhipu": "zhipu",
 }
-
 QUOTA_MODEL_MAP: dict[str, str] = {
     "deepseek": "prepaid",
     "openai": "monthly",
@@ -121,7 +119,7 @@ QUOTA_MODEL_MAP: dict[str, str] = {
 
 
 class QuotaEngine:
-    """统一配额引擎 — 后台异步刷新 codexbar 数据。
+    """统一配额引擎 — 后台异步刷新 Magpie 数据。
 
     start() 启动后台线程，每 5 分钟刷新全部缓存。
     get_quota() / get_status() 只读缓存，从不阻塞。
@@ -138,7 +136,7 @@ class QuotaEngine:
         self._ready = False
 
         # Dynamic configurations loaded from L0 MOF quota_definition
-        self._codexbar_providers = dict(CODEXBAR_PROVIDERS)
+        self._magpie_providers = dict(MAGPIE_PROVIDERS)
         self._quota_model_map = dict(QUOTA_MODEL_MAP)
         self._check_commands: dict[str, str] = {}
         self._load_quota_definitions()
@@ -160,8 +158,8 @@ class QuotaEngine:
                             self._quota_model_map[provider] = data["quota_model"]
                         if "check_command" in data:
                             self._check_commands[provider] = data["check_command"]
-                        if data.get("source") == "codexbar":
-                            self._codexbar_providers[provider] = provider
+                        if data.get("source") == "magpie":
+                            self._magpie_providers[provider] = provider
                 except Exception as e:
                     _log.debug("Failed to load quota definition from %s: %s", yaml_file, e)
             _log.info("QuotaEngine: loaded dynamic quota definitions from M1")
@@ -202,11 +200,11 @@ class QuotaEngine:
         while self._running:
             try:
                 self._refresh_all()
-                # Mark ready once at least one codexbar provider is cached
+                # Mark ready once at least one Magpie provider is cached
                 if not self._ready:
                     with self._lock:
-                        has_codexbar = any(p.quota_source == "codexbar" for p in self._cache.values())
-                    if has_codexbar or not self._first_batch:
+                        has_magpie = any(p.quota_source == "magpie" for p in self._cache.values())
+                    if has_magpie or not self._first_batch:
                         self._ready = True
                 if self._first_batch:
                     _log.info("QuotaEngine: first batch complete (%d providers)", len(self._cache))
@@ -223,33 +221,53 @@ class QuotaEngine:
         """全量刷新：查询所有 Provider 的状态。"""
         now = time.time()
 
-        # 1. Get all known providers from credentials
+        # 1. Get all known providers from credentials and Magpie's read-only quota view
         all_providers = set()
         try:
             for k in self._creds.list_keys():
                 all_providers.add(k["provider"])
         except Exception:
             _log.warning("Suppressed exception in %s", __name__)
+        magpie_entries = quota_entries(timeout=5.0) or []
+        try:
+            for entry in magpie_entries:
+                provider = entry.get("provider")
+                if isinstance(provider, str) and provider:
+                    all_providers.add(provider)
+        except Exception:
+            _log.warning("Magpie quota discovery failed")
         for p in ["deepseek", "openai", "anthropic", "gemini", "ollama"]:
             all_providers.add(p)
 
-        # 2. Query codexbar-supported providers in parallel
-        codexbar_providers = [p for p in all_providers if p in self._codexbar_providers]
+        # 2. Query Magpie-supported providers in parallel
+        magpie_provider_names = {
+            str(entry.get("provider"))
+            for entry in magpie_entries
+            if isinstance(entry.get("provider"), str)
+        }
+        magpie_providers = [
+            p for p in all_providers if p in self._magpie_providers or p in magpie_provider_names
+        ]
         threads = []
-        for p in codexbar_providers:
-            t = threading.Thread(target=self._query_one, args=(p, now), daemon=True)
+        for p in magpie_providers:
+            t = threading.Thread(target=self._query_one, args=(p, now, magpie_entries), daemon=True)
             t.start()
             threads.append(t)
         for t in threads:
-            t.join(timeout=20.0)  # max 20s for all codexbar queries
+            t.join(timeout=20.0)  # max 20s for all Magpie projections
 
-        # 3. Quick check for remaining providers (no codexbar)
+        # 3. Quick check for remaining providers without a Magpie projection
         for p in all_providers:
             if p not in self._cache or (time.time() - self._cache[p].updated_at) > self._interval:
                 self._quick_check(p, now)
 
-    def _query_one(self, provider: str, now: float) -> None:
-        """查询单个 Provider (含 codexbar)。"""
+    def _query_one(
+        self,
+        provider: str,
+        now: float,
+        magpie_entries: list[dict[str, Any]] | None = None,
+    ) -> None:
+        """查询单个 Provider (含 Magpie)。"""
         pd = ProviderData(provider=provider, updated_at=now)
 
         # Has key?
@@ -260,69 +278,35 @@ class QuotaEngine:
             "anthropic": "ANTHROPIC_API_KEY",
             "gemini": "GOOGLE_API_KEY",
         }
-        pd.has_key = len(creds) > 0 or bool(os.environ.get(env_map.get(provider, ""), ""))
+        magpie_quota = fetch_magpie_quota(provider, timeout=5.0) if magpie_entries is None else self._quota_from_snapshot(provider, magpie_entries)
+        pd.has_key = (
+            len(creds) > 0
+            or bool(os.environ.get(env_map.get(provider, ""), ""))
+            or magpie_quota.get("status") == "available"
+        )
 
         if not pd.has_key:
             pd.status = "no_credentials"
             self._set_cache(pd)
             return
 
-        # Query codexbar
-        mapped = self._codexbar_providers.get(provider, provider)
-        custom_cmd = self._check_commands.get(provider)
-        if custom_cmd:
-            import shlex
+        if magpie_quota.get("status") == "available":
+            remaining_pct = magpie_quota.get("remaining_pct")
+            pd.online = True
+            pd.quota_source = "magpie"
+            pd.quota_model = self._quota_model_map.get(provider, "unknown")
+            pd.quota_pct = float(remaining_pct) if isinstance(remaining_pct, (int, float)) else 100.0
+            pd.quota_ok = remaining_pct is None or pd.quota_pct >= 10
+            pd.available = remaining_pct is None or pd.quota_pct > 0
+            pd.status = "available" if pd.available else "quota_exhausted"
+            if 0 < pd.quota_pct < 10:
+                pd.status = "quota_low"
+            self._set_cache(pd)
+            return
 
-            cmd_args = shlex.split(custom_cmd)
-        else:
-            cmd_args = ["codexbar", "usage", "--format", "json", "--provider", mapped]
+        pd.error = str(magpie_quota.get("reason", "Magpie quota unavailable"))[:100]
 
-        try:
-            result = subprocess.run(
-                cmd_args,
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            if result.returncode == 0:
-                data = json.loads(result.stdout)
-                if isinstance(data, list) and len(data) > 0:
-                    entry = data[0]
-                    usage = entry.get("usage", {})
-                    primary = usage.get("primary") or {}
-                    used_pct = primary.get("usedPercent", 0) if isinstance(primary, dict) else 0
-                    reset_desc = primary.get("resetDescription", "")
-
-                    pd.online = True
-                    pd.quota_pct = 100 - used_pct
-                    pd.quota_source = "codexbar"
-                    pd.quota_ok = pd.quota_pct >= 10
-                    pd.quota_model = self._quota_model_map.get(provider, "unknown")
-                    pd.available = pd.quota_pct > 0
-                    pd.status = "available" if pd.available else "quota_exhausted"
-                    if pd.quota_pct < 10 and pd.quota_pct > 0:
-                        pd.status = "quota_low"
-
-                    # Parse balance
-                    if "¥" in reset_desc:
-                        import re
-
-                        nums = re.findall(r"[\d.]+", reset_desc)
-                        if nums:
-                            pd.balance = float(nums[0])
-                            pd.balance_unit = "CNY"
-                    elif "$" in reset_desc:
-                        nums = re.findall(r"[\d.]+", reset_desc)  # type: ignore[reportAttributeAccessIssue]
-                        if nums:
-                            pd.balance = float(nums[0])
-                            pd.balance_unit = "USD"
-
-                    self._set_cache(pd)
-                    return
-        except (subprocess.TimeoutExpired, json.JSONDecodeError, FileNotFoundError, OSError) as e:
-            pd.error = str(e)[:50]
-
-        # codexbar failed — still mark as available (has key)
+        # Magpie failed — still mark as available when a local key exists
         pd.online = True
         pd.quota_source = "local"
         pd.status = "available"
@@ -330,8 +314,20 @@ class QuotaEngine:
         pd.quota_ok = True
         self._set_cache(pd)
 
+    @staticmethod
+    def _quota_from_snapshot(provider: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
+        aliases = {"openai": "codex", "anthropic": "claude"}
+        target = aliases.get(provider, provider)
+        matching = [entry for entry in entries if entry.get("provider") == target]
+        if not matching and target != provider:
+            matching = [entry for entry in entries if entry.get("provider") == provider]
+        if not matching:
+            return {"status": "unavailable", "source": "magpie", "reason": "provider not present in Magpie"}
+        latest = [entry for entry in matching if entry.get("last") is True]
+        return normalize_magpie_entry(latest[-1] if latest else matching[-1], provider)
+
     def _quick_check(self, provider: str, now: float) -> None:
-        """快速检查（无 codexbar，仅凭据）。"""
+        """快速检查（无 Magpie 投影，仅凭据）。"""
         creds = self._creds.list_keys(provider)
         env_map = {
             "deepseek": "DEEPSEEK_API_KEY",
@@ -398,18 +394,14 @@ class QuotaEngine:
             "no_key": no_key,
             "quota_low": quota_low,
             "quota_exhausted": exhausted,
-            "codexbar_available": self._codexbar_available(),
+            "magpie_available": self._magpie_available(),
             "providers": providers,
             "cached_at": time.time(),
         }
 
-    @staticmethod
-    def _codexbar_available() -> bool:
-        try:
-            r = subprocess.run(["codexbar", "--help"], capture_output=True, timeout=2)
-            return r.returncode == 0
-        except (FileNotFoundError, OSError):
-            return False
+    def _magpie_available(self) -> bool:
+        with self._lock:
+            return any(item.quota_source == "magpie" for item in self._cache.values())
 
     def invalidate(self) -> None:
         """清除缓存。"""

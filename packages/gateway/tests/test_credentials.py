@@ -12,11 +12,58 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from llm_gateway.credentials import CredentialsManager, _get_connection
+from llm_gateway.credentials import (
+    CredentialsManager,
+    _get_connection,
+    codexbar_available,
+    fetch_codexbar_quota,
+    import_from_cc_switch,
+)
 
 
 def _manager(tmp_path: Path) -> CredentialsManager:
     return CredentialsManager(db_path=tmp_path / "credentials.db")
+
+
+def test_legacy_quota_sources_are_disabled_without_side_effects(tmp_path: Path, monkeypatch) -> None:
+    """Magpie is the only runtime source, and legacy calls never open old stores."""
+    monkeypatch.setattr(
+        "llm_gateway.magpie_client.fetch_magpie_quota",
+        lambda provider: {"status": "available", "source": "magpie", "provider": provider},
+    )
+
+    assert codexbar_available() is False
+    assert fetch_codexbar_quota("openai")["source"] == "magpie"
+
+    old_db = tmp_path / "cc-switch.db"
+    assert import_from_cc_switch(str(old_db)) == 0
+    assert not old_db.exists()
+
+
+def test_get_quota_prefers_magpie_even_when_legacy_flag_is_false(tmp_path: Path, monkeypatch) -> None:
+    cm = _manager(tmp_path)
+    with _get_connection(tmp_path / "credentials.db") as conn:
+        conn.execute(
+            "INSERT INTO budgets (provider, monthly_limit, action, month, month_spend) VALUES (?, ?, ?, ?, ?)",
+            ("codex", 100.0, "block", "2026-12", 90.0),
+        )
+
+    monkeypatch.setattr(
+        "llm_gateway.magpie_client.fetch_magpie_quota",
+        lambda provider: {
+            "status": "available",
+            "source": "magpie",
+            "provider": provider,
+            "used_pct": 10.0,
+            "remaining_pct": 90.0,
+            "quota_known": True,
+        },
+    )
+
+    result = cm.get_quota("codex", use_codexbar=False)
+
+    assert result["source"] == "magpie"
+    assert result["usage_pct"] == 10.0
 
 
 def test_add_key_is_idempotent_on_provider_and_api_key(tmp_path: Path) -> None:

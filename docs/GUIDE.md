@@ -29,8 +29,8 @@ uv run aetherforge-mcp --help
 
 ## 示例
 
-- [`../examples/aetherforge_demo.sh`](../examples/aetherforge_demo.sh)
+- [examples/aetherforge_demo.sh](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/examples/aetherforge_demo.sh)
 
 ## 延伸阅读
 
-- [README.md](../README.md) · [docs/DEVELOPMENT.md](DEVELOPMENT.md)
+- [README.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/README.md) · [docs/DEVELOPMENT.md](DEVELOPMENT.md)

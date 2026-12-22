@@ -9,15 +9,15 @@ last-reviewed: 2026-09-18
 
 ## What is AetherForge?
 
-AetherForge is the eCOS v6 gateway/mesh/swarm framework. See [`../README.md`](../README.md) for a quick overview and [`../CAPABILITY-MAP.md`](../CAPABILITY-MAP.md) for capabilities.
+AetherForge is the eCOS v6 gateway/mesh/swarm framework. See the [repository README](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/README.md) for a quick overview and the [capability map](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CAPABILITY-MAP.md) for capabilities.
 
 ## How do I run tests?
 
-See the **Quick Start** section in [`../README.md`](../README.md).
+See the **Quick Start** section in the [repository README](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/README.md).
 
 ## How do I contribute?
 
-Read [`../CONTRIBUTING.md`](../CONTRIBUTING.md) and [`../CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md).
+Read [CONTRIBUTING.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/CODE_OF_CONDUCT.md).
 
 ## Where are runtime facts (counts, ports, health)?
 
@@ -30,8 +30,8 @@ They are intentionally not maintained in project Markdown. Use the workspace reg
 ## How do I report a bug or security issue?
 
 - Bugs: open a GitHub issue.
-- Security: see [`../SECURITY.md`](../SECURITY.md) for responsible disclosure.
+- Security: see [SECURITY.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/SECURITY.md) for responsible disclosure.
 
 ## License
 
-MIT — see [`../LICENSE`](../LICENSE).
+MIT — see [LICENSE](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/LICENSE).

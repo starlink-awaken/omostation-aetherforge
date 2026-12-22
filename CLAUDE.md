@@ -42,7 +42,7 @@ uv run ruff check "packages/" "src/"
 - **Thinking is disabled by default** — provider `request_defaults` carry the backend-specific no-reasoning fields while explicit caller fields still win
 - **Migration mode is explicit** — `AETHERFORGE_OMLXC_MODE=legacy|shadow|active`, defaulting to `legacy`; shadow performs one read-only route plan and exactly one legacy inference
 - **Legacy local servers are rollback-only** — LiteLLM, the old omlx router, cross-repository JSON, subprocess loading, and per-model direct ports are excluded from active paths
-- **cc-switch integration** — `import_from_cc_switch()` syncs 15 cloud providers from iCloud DB
+- **Magpie integration** — provider catalog and quota state come from the local Magpie gateway; legacy cc-switch/CodexBar names are compatibility-only no-ops
 - **IntelligentAgent middleware** — unified decision chain: Risk → MOS → LLM → Record → Trust
 - **ModelScheduler in generate()** — Filter→Score pipeline replaces hardcoded fallback chain
 - **Migrated modules** — risk_engine, trust_adjuster, pi_adapter, a2a_adapter, rule_adapt, evolution_agent, workers/* moved from bin/ssot/ to swarm_engine/

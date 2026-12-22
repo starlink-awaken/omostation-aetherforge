@@ -70,7 +70,7 @@ class TestRoute:
             score=0.85,
             strategy="cost_first",
             quota_pct=80.0,
-            quota_source="codexbar",
+            quota_source="magpie",
         )
         assert r.provider == "openai"
         assert r.model == "gpt-4o"

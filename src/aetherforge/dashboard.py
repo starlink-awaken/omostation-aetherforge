@@ -37,7 +37,7 @@ def cmd_dashboard() -> int:
         bal = f"¥{p['balance']:.0f}" if p["balance"] > 0 else ""
         print(f"  {icon} {p['provider']:18s} quota={q:6s} src={src:8s} {bal}")
 
-    print(f"  codexbar: {'✅' if summary['codexbar_available'] else '❌'}")
+    print(f"  magpie:   {'✅' if summary.get('magpie_available') else '❌'}")
     print(f"  {summary['available']}/{summary['total']} available")
     t1 = time.time()
 

@@ -41,18 +41,16 @@ def test_shipped_yaml_loads_and_covers_litellm_names():
         "coder",
         "reasoner",
         "triage",
-        "mini-9b",
         "fast",
         "mid",
         "general",
         "vision-mid",
         "ocr",
-        "vision-lite",
         "qwen38-27b",
     ):
         assert name in table, f"缺别名: {name}"
     # embed/rerank 于 2026-12-19 因 oMLX 无对应投影被删除并登记 unsupported。
-    assert table["qwen38-27b"] == "qwen3.8-27b-mtplx-optimized-speed"
+    assert table["qwen38-27b"] == "qwen3.8-27b-splash"
 
 
 def test_unservable_aliases_are_not_shipped():
@@ -66,27 +64,27 @@ def test_unservable_aliases_are_not_shipped():
 def test_ollama_names_route_through_logical_model_chain():
     """triage/mini-9b 不应绕开统一降级链直指 Ollama 标签。"""
     table = aliases.load_aliases()
-    for name in ("triage", "mini-9b"):
+    for name in ("triage",):
         assert ":" not in table[name], f"{name} 仍指向 ollama 风格标签"
+    assert "mini-9b" not in table, "不存在的 9B 模型不应伪装成可用别名"
 
 
 def test_common_intents_route_to_measured_tiers():
     """高频意图落到 2026-12-19 校准后的在线池: qwen4 35B MoE 主力 + qwen3.8 27B dense 备选。"""
     table = aliases.load_aliases()
-    assert table["opus"] == "qwen3.8-27b-mtplx-optimized-speed"  # 27B dense 档
+    assert table["opus"] == "qwen3.8-27b-splash"  # 27B dense 常驻档
     assert table["sonnet"] == table["haiku"] == table["coder"] == "qwen4-35b-a3b-splash"
     assert table["triage"] == table["fast"] == "qwen4-35b-a3b-splash"
-    assert table["mini-9b"] == "mythos-fast"
-    assert table["mid"] == table["general"] == "qwen3.8-27b-mtplx-optimized-speed"
+    assert table["mid"] == table["general"] == "qwen3.8-27b-splash"
     assert table["coder-next"] == "qwen3-coder-next"  # LM Studio JIT, 去作者前缀裸名
-    assert table["vision"] == table["vision-mid"] == "qwen4-35b-a3b-splash"
+    assert table["vision"] == table["vision-mid"] == "qwen4-35b-a3b-splash-local"
 
 
 def test_directly_named_omlx_keys_are_shadowed_to_working_tiers():
     """调用方直呼 reasoning/coding/mid-local(工作区百余处): oMLX 对应物推理报错/无投影/极慢,
     别名层必须接住, 否则网关 fallback_chain 里的同名项也跟着失效。"""
     table = aliases.load_aliases()
-    assert table["reasoning"] == "qwen3.8-27b-mtplx-optimized-speed"
+    assert table["reasoning"] == "qwen3.8-27b-splash"
     assert table["coding"] == table["mid-local"] == "qwen4-35b-a3b-splash"
 
 

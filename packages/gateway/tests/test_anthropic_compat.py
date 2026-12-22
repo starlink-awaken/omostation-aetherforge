@@ -25,6 +25,19 @@ def _provider() -> AnthropicCompatProvider:
     )
 
 
+def test_loopback_magpie_does_not_require_a_second_api_key() -> None:
+    provider = AnthropicCompatProvider(base_url="http://127.0.0.1:3425/v1")
+
+    assert provider.is_available() is True
+    assert provider._auth_headers() == {}
+
+
+def test_remote_anthropic_endpoint_still_requires_api_key() -> None:
+    provider = AnthropicCompatProvider(base_url="https://api.example.test/v1")
+
+    assert provider.is_available() is False
+
+
 def _sse_body() -> str:
     events = [
         '{"type":"message_start","message":{"usage":{"input_tokens":5}}}',

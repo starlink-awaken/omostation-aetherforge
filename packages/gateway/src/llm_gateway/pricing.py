@@ -171,8 +171,9 @@ class PricingRegistry:
                     # Clean engine names: "ENG-ANTHROPIC-CLOUD" → "anthropic"
                     provider = engine_ref.replace("ENG-", "").split("-")[0].lower()
                 elif engine_ref == "ENG-CC-SWITCH":
-                    # CC-SWITCH is a proxy hosting multiple providers;
-                    # use filename as the actual provider name
+                    # Historical M1 identifier retained for older YAML.
+                    # Runtime quota and catalog data come from Magpie.
+                    # Use the filename as the actual provider name.
                     provider = yaml_file.stem.replace("MODEL-BREW-", "").lower()
                 else:
                     provider = ""

@@ -99,7 +99,9 @@ def cmd_list(
                     c_out = cost.get("output", "?")  # type: ignore[reportOptionalMemberAccess]
                     # Extract provider from model id (format: "ENG-XX/model-name")
                     prov_key = m.id.split("/")[0] if "/" in m.id else ""
-                    # Map compute engine name → quota provider name
+                    # Map compute engine name → quota provider name.
+                    # Legacy ENG-CC-SWITCH records are resolved through the
+                    # Magpie-backed quota projection below.
                     if prov_key == "ENG-CC-SWITCH":
                         model_name = m.id.split("/")[-1].lower() if "/" in m.id else ""
                         if model_name.startswith("claude"):
@@ -255,7 +257,7 @@ def _cmd_list_quota() -> int:
         q = f"{p['quota_pct']:.0f}%" if p["quota_pct"] is not None else "—"
         src = p["quota_source"] if p["quota_source"] else "—"
         print(f"  {p['provider']:16s} {key:6s} {online:7s} {q:10s} {src:8s}")
-    print(f"\ncodexbar: {'✅' if summary['codexbar_available'] else '❌'}")
+    print(f"\nmagpie: {'✅' if summary['magpie_available'] else '❌'}")
     print(f"{summary['available']}/{summary['total']} available")
     qe.stop()
     return 0

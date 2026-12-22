@@ -21,10 +21,20 @@ Thank you for contributing to this project. This guide covers how to set up a lo
    ```bash
    uv sync
    ```
+   Documentation tooling is optional. Install it before a strict documentation build:
+   ```bash
+   uv sync --extra docs
+   ```
 4. Run the test suite:
    ```bash
    uv run pytest
    ```
+
+To build the documentation with warnings treated as errors, run:
+
+```bash
+uv run --extra docs mkdocs build --strict
+```
 
 ## Project Structure
 
@@ -49,4 +59,4 @@ Thank you for contributing to this project. This guide covers how to set up a lo
 
 ## Releasing
 
-See [`RELEASE.md`](../RELEASE.md) for the release checklist.
+See [RELEASE.md](https://github.com/starlink-awaken/omostation-aetherforge/blob/main/RELEASE.md) for the release checklist.

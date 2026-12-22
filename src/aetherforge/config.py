@@ -169,7 +169,7 @@ class AetherForgeConfig:
 
 _DEFAULT_CONFIG_YAML = """
 # AetherForge Configuration
-# See https://github.com/aetherforge/aetherforge for docs
+# See https://github.com/starlink-awaken/omostation-aetherforge for docs
 
 gateway:
   enabled: true
