@@ -42,7 +42,7 @@ aliases:
   # ── 嵌入 ──
   embedding: bge-m3-embedding
   embed: bge-m3-embedding
-  embed-local: nomic-embed-text-v1.5
+  embed-local: bge-m3-embedding
 
   # ── 高频意图 ──
   fast: qwen4-35b-a3b-splash
