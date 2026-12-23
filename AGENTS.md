@@ -2,7 +2,7 @@
 type: ssot
 owner: governance-team
 last_updated: 2026-09-03
-last-reviewed: 2026-09-18
+last-reviewed: 2026-12-23
 
 lifecycle: entry
 status: active
@@ -44,6 +44,8 @@ uv run ruff check "packages/" "src/"
 - `src/aetherforge/`
 
 ## Gotchas
+
+- Dependabot 语言依赖分组仅含 minor/patch（`update-types`），跨大版本单独开 PR；`groups` 配 `patterns: ["*"]` 会绕过 `ignore` 的 semver-major 限制。
 
 - `归档能力合并关系以 docs/project-registry.yaml 的 archived 段为准。`
 - `跨层能力暴露应走 BOS/Agora，不直接绕入口。`
